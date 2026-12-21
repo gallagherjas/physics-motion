@@ -1,0 +1,673 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>物理互动课</title>
+<style>
+/* video-components · editorial。红、绿用于区分物体，蓝色标记当前操作和图解。 */
+:root {
+  --paper:#F6F6F8; --surface:#fff; --ink:#141416; --minor:#6E6E73; --faint:#A1A1AA;
+  --rule:rgba(20,20,22,.08); --accent:#002FA7; --tint:rgba(0,47,167,.10);
+  --a:#C8232C; --b:#157A3D; --pad:clamp(18px,2.3vw,30px);
+  color-scheme:light; scrollbar-gutter:stable
+}
+* {box-sizing:border-box}
+[hidden],#parts:empty {display:none!important}
+body {margin:0; background:var(--paper); color:var(--ink); font:500 16px/1.75 StudioMiSans,MiSans,-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif; font-variant-numeric:tabular-nums; overflow-wrap:anywhere}
+h1,h2,p {margin:0; text-wrap:pretty}
+h2 {font-size:18px; line-height:1.6}
+button,input {appearance:none; -webkit-appearance:none; font:inherit; color:inherit; padding:0; margin:0; border:none; background:none; cursor:pointer}
+button,a {display:inline-flex; align-items:center; justify-content:center; gap:7px; min-height:36px; font-size:14px; font-weight:600; line-height:1.4; transition:background .15s,color .15s,box-shadow .15s}
+button:enabled:hover,a {color:var(--accent)}
+button:disabled {cursor:default; color:var(--faint)}
+:focus-visible {outline:2px solid var(--accent); outline-offset:3px}
+.icon {display:block; width:18px; height:18px; flex:none; stroke:currentColor; fill:none; stroke-linejoin:round; stroke-linecap:round; stroke-width:1.8}
+.row {display:flex; align-items:center; gap:12px}
+.between {justify-content:space-between}
+main,#book {max-width:1280px; margin:auto; padding-inline:min(4vw,56px)}
+main {
+  padding-block:clamp(30px,7vh,78px);
+  display:grid; grid-template:"visual source" min-content "visual reading" min-content "visual analysis" 1fr / minmax(0,1.52fr) minmax(0,.92fr);
+  align-items:start; column-gap:clamp(32px,4vw,62px)
+}
+#book {padding-top:clamp(10px,2.4vh,28px)}
+#book:not([hidden])+main {padding-top:clamp(14px,2.4vh,28px)}
+#book nav {gap:clamp(12px,1.6vw,24px)}
+#book nav::after {content:""; flex:1; border-top:1px solid #dcdce2}
+#prev,#next {order:1; min-width:36px}
+#browse,#retry {color:var(--accent)}
+#order {color:var(--minor); font-size:13px; white-space:nowrap; word-spacing:4px}
+#ordinal {color:var(--ink)}
+#notice {text-align:center; padding:12vh 0; color:var(--minor); font-size:15px}
+#notice h2 {color:var(--ink); margin-bottom:8px}
+#visual {grid-area:visual; min-width:0; position:sticky; top:20px}
+main>header {grid-area:source}
+#reading {grid-area:reading; min-width:0}
+#source {font-size:13px; color:var(--accent); font-weight:700; letter-spacing:.04em}
+#source:not(:empty)::before {content:""; display:inline-block; background:currentColor; width:22px; height:3px; margin-right:10px; vertical-align:middle}
+#paper {flex:none; margin-left:auto; padding:0 12px; background:var(--surface); border-radius:99px; box-shadow:0 1px 4px #1414160a; font-size:13px}
+#paper:hover {background:var(--tint)}
+#stem,#original,#prompt {white-space:pre-line}
+#stem,#prompt {font-size:var(--stem-size,17px); font-weight:500; line-height:1.85}
+#stem {grid-area:stem; margin:0 2px 18px}
+#prompt {font-size:min(16px,var(--stem-size,17px))}
+#parts {display:flex; gap:0 clamp(14px,2vw,28px); flex-wrap:wrap; border-bottom:1px solid var(--rule); margin:24px 0 18px}
+#parts button {position:relative; color:var(--minor); padding:10px 0 12px; font-size:15px}
+#parts button:hover,#parts [aria-pressed=true] {color:var(--accent)}
+#parts [aria-pressed=true]::after {content:""; position:absolute; inset:auto 0 -1px; height:3px; background:currentColor}
+#parts button::before,#pins button::before {content:attr(data-index); font-size:12px; font-weight:600; opacity:.75}
+#parts:empty+#prompt {margin-top:18px}
+#demo {font-size:13px; color:var(--minor); margin-top:10px}
+#demo:empty {display:none}
+#params {display:grid; gap:12px}
+.param {display:flex; align-items:center; justify-content:space-between; gap:6px 12px; flex-wrap:wrap; color:var(--minor); font-size:14px}
+#params:has(.param:not([hidden])) {margin-top:24px}
+.choices {display:flex; flex-wrap:wrap; min-width:min(100%,max(46%,166px)); max-width:100%; gap:3px; padding:4px; border-radius:13px; background:#eaeaf0}
+.choices button {flex:1 0 auto; min-height:34px; padding:5px 12px; min-width:46px; border-radius:10px}
+.choices [aria-pressed=true] {background:white; box-shadow:0 1px 5px #14141614; color:var(--accent)}
+#board {grid-area:board; min-width:0; border-radius:24px; background:var(--surface);
+  box-shadow:0 16px 44px -12px #0f0f1814,0 4px 12px -2px #0f0f1808}
+#scene {display:block; width:100%; border-radius:inherit}
+#controls {padding:4px var(--pad) 16px}
+#play {width:46px; height:46px; flex:none; border-radius:50%; color:white; background:var(--accent)}
+#play:hover {box-shadow:0 0 0 5px var(--tint)}
+#play .icon {width:22px; height:22px}
+#counter {display:flex; gap:5px; align-items:baseline; color:var(--minor); white-space:nowrap; font-size:13px}
+#now {color:var(--ink); font-weight:650}
+#scrub {flex:1; height:36px; position:relative; min-width:40px}
+#rail {position:absolute; inset:calc(50% - 2px) 8px auto; height:4px; background:#e5e6eb; border-radius:4px}
+#rail::before,#rail::after {content:""; position:absolute; background:var(--accent); border-radius:inherit}
+#rail::before {inset:0 auto 0 0; width:var(--progress)}
+#rail::after {width:13px; height:13px; left:var(--progress); top:50%; border-radius:50%; box-shadow:0 0 0 3px white,0 1px 6px #14141640; transform:translate(-50%,-50%)}
+#rail i {position:absolute; top:50%; width:8px; height:8px; transform:translate(-50%,-50%) rotate(45deg); border-radius:2px; background:var(--accent); box-shadow:0 0 0 2px white}
+#seek {position:absolute; inset:0; width:100%; height:100%; opacity:0}
+#seek::-webkit-slider-thumb {-webkit-appearance:none; width:16px; height:24px}
+#seek::-moz-range-thumb {width:16px; border:none}
+#scrub:focus-within {outline:2px solid var(--accent); border-radius:6px}
+#speed {position:relative}
+#rate {background:var(--paper); min-width:64px; border-radius:10px; padding:0 9px; gap:3px}
+#rate .icon {width:14px}
+#speeds {position:absolute; right:0; bottom:calc(100% + 8px); z-index:1; padding:5px; min-width:100px; background:var(--surface); border-radius:14px; box-shadow:0 5px 26px #14141620,0 0 0 1px var(--rule)}
+#speeds button {width:100%; padding:0 10px; justify-content:space-between; border-radius:9px}
+#speeds button:hover,#pins button:hover,#close:hover {background:var(--paper)}
+#speeds [aria-pressed=true],#pins button[aria-pressed=true] {color:var(--accent); background:var(--tint)}
+#speeds [aria-pressed=true]::after {content:"✓"}
+#chapters {margin-top:15px; padding-top:13px; border-top:1px solid var(--rule); gap:10px 18px; flex-wrap:wrap}
+#chapters small {color:var(--minor); font-size:13px; gap:6px}
+#chapters .icon {width:16px}
+#pins {display:flex; flex:1 1 430px; flex-wrap:wrap; gap:6px}
+#pins button {flex:1 1 auto; min-height:40px; border-radius:10px; padding:6px 9px; background:var(--paper)}
+#pins button[data-when] {flex-direction:column; gap:2px}
+#pins button[data-when]::before {display:inline; content:attr(data-when)}
+#pins button:hover {box-shadow:inset 0 0 0 1px var(--accent)}
+#pins button::before {color:var(--minor)}
+#pins [aria-pressed=true]::before {color:inherit}
+#analysis {grid-area:analysis; min-width:0; border-top:1px solid var(--rule); margin-top:24px; padding:12px 0 18px; font-size:15px; line-height:1.8}
+#overview,#close {min-height:32px; margin-bottom:8px; font-size:13px; font-weight:650; color:var(--accent)}
+#review-link {min-height:32px; color:var(--minor); font-size:12px; font-weight:500; text-decoration:none}
+#review-link:hover,#close:hover {color:var(--accent); text-decoration:underline}
+.dismiss {width:36px; border-radius:50%; color:var(--minor)}
+#solution>*+* {margin-top:10px}
+#solution div {clear:both; font:italic 18px/1.7 "Cambria Math","STIX Two Math","Times New Roman",serif; text-align:center; overflow-x:auto; overflow-wrap:normal}
+#solution div:last-child {color:var(--accent)}
+#solution sub,#solution sup {font-size:.72em; line-height:0}
+.frac {display:inline-flex; vertical-align:middle; flex-direction:column; text-align:center; font-size:.88em; line-height:1.25; margin:0 .14em}
+.frac>span {padding:.1em .2em}
+.frac>span+span {border-top:1px solid}
+dialog {width:min(840px,94vw); max-height:88dvh; padding:0 var(--pad) var(--pad); border:none; border-radius:20px; color:var(--ink); background:white}
+dialog::backdrop {background:rgba(20,20,22,.35)}
+dialog header {position:sticky; top:0; background:white; padding:14px 0; border-bottom:1px solid var(--rule); margin-bottom:14px}
+dialog img {display:block; width:100%}
+dialog a {margin-top:12px}
+body:has(dialog[open]) {overflow:hidden}
+#directory {width:min(540px,94vw); padding-bottom:0}
+#directory[open] {display:flex; flex-direction:column}
+#directory header {position:static; border:0; padding-bottom:0; margin-bottom:12px}
+#directory h2 {flex:none}
+#directory .dismiss {margin-left:auto}
+#summary,#range {font-size:13px; color:var(--minor)}
+#directory input {min-width:0; height:40px; padding:0 12px; background:var(--paper); border-radius:10px; cursor:text; font-size:16px}
+#query {flex:none}
+#results {overflow:auto; overscroll-behavior:contain; margin:12px 0 0; height:calc(var(--rows) * 44px)}
+#results button {width:100%; min-height:44px; gap:14px; padding:8px 12px; justify-content:flex-start; text-align:left; border-radius:10px}
+#results button::before {content:attr(data-index); font-size:13px; color:var(--minor); flex:none}
+#results button:focus-visible {outline-offset:-2px}
+#results button:enabled:hover {background:var(--paper)}
+#results button[aria-current=true] {color:var(--accent); background:var(--tint)}
+#results button[aria-current=true]::before {color:inherit}
+#results button:disabled::after {content:"未生成"; margin-left:auto; flex:none; color:var(--minor); font-size:12px}
+#results p {text-align:center; padding:24px 0; color:var(--minor); font-size:14px}
+#directory footer {border-top:1px solid var(--rule); padding:10px 0; margin-top:10px; gap:6px}
+#directory footer .row {gap:5px}
+#directory footer button {min-width:36px}
+#directory #jump {width:5em; height:36px; padding:0 8px; text-align:center; appearance:textfield}
+#jump::-webkit-inner-spin-button {appearance:none}
+@media(max-width:930px) {
+  main,#book {max-width:750px; padding-inline:20px}
+  main {--stem-size:16px; grid-template:"source" "stem" "reading" "board" "analysis" / minmax(0,1fr); padding-block:22px}
+  #visual {display:contents}
+  #board {margin-top:20px}
+  #stem {margin:12px 0 0}
+  #parts {margin:12px 0}
+  #params:has(.param:not([hidden])) {margin-top:14px}
+  #params {gap:6px}
+  #analysis {margin-top:18px}
+}
+@media(max-width:560px) {
+  main,#book {padding-inline:14px}
+  main {--stem-size:15px; padding-block:14px}
+  #parts {justify-content:space-between; gap:0 8px}
+  #parts button {font-size:14px; gap:4px}
+  .choices {min-width:min(100%,max(46%,150px))}
+  .choices button {min-width:39px; padding:5px 9px}
+  #controls {padding:6px 14px 14px}
+  #transport {gap:8px}
+  #counter {font-size:12px; gap:3px}
+  #play {width:40px; height:40px}
+  #rate {min-width:52px; padding:0 6px}
+  #chapters {margin-top:12px; padding-top:10px}
+  #pins {flex-basis:100%}
+  #pins button {padding:6px; gap:4px; font-size:13px}
+}
+@media(max-width:460px) {
+  #pins button {flex-basis:calc(50% - 3px)}
+  #prev span,#next span {display:none}
+  #book nav {gap:8px}
+  #directory footer {flex-wrap:wrap}
+  #directory #jump {width:4em}
+}
+@media(max-width:390px) {
+  #pins button::before,#parts button::before {display:none}
+  #source {font-size:12px}
+  #source:not(:empty)::before {width:12px; margin-right:6px}
+}
+</style>
+<div id="book" hidden>
+  <nav class="row" aria-label="切换题目">
+    <button id="browse" aria-haspopup="dialog" aria-controls="directory">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h1m4 0h13M3 12h1m4 0h13M3 18h1m4 0h13"/></svg>题目目录
+    </button>
+    <span id="order" aria-live="polite"><b id="ordinal"></b> / <span id="count"></span></span>
+    <button id="prev" aria-label="上一题"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg><span>上一题</span></button>
+    <button id="next" aria-label="下一题"><span>下一题</span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
+  </nav>
+  <div id="notice" role="status" hidden>
+    <h2 id="notice-title"></h2>
+    <p id="message"></p>
+    <button id="retry" hidden>重新加载</button>
+  </div>
+</div>
+<main id="player">
+  <header class="row between">
+    <span id="source"></span>
+    <button id="paper" aria-haspopup="dialog"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6C9 4 6 4 2 4.5v15Q8 18 12 20q4-2 10-.5v-15C18 4 15 4 12 6v14"/></svg>查看原题</button>
+  </header>
+  <section id="reading" aria-label="题目">
+    <div id="parts" role="group" aria-label="选择小问"></div>
+    <h1 id="prompt"></h1>
+    <p id="demo"></p>
+    <div id="params"></div>
+  </section>
+  <div id="visual">
+    <p id="stem"></p>
+    <section id="board" aria-label="运动演示" aria-describedby="stem">
+      <svg id="scene" xmlns="http://www.w3.org/2000/svg" role="img" stroke-linecap="round" stroke-linejoin="round">
+        <g id="base"></g><g id="overlay"></g>
+      </svg>
+      <div id="controls">
+        <div id="transport" class="row">
+          <button id="play" aria-label="播放">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path id="start" fill="currentColor" d="M7 4.5 20 12 7 19.5Z"/>
+              <path id="pause" stroke-width="3.6" d="M8 5v14m8-14v14"/>
+              <path id="replay" d="M4 10a8.4 8.4 0 1 1 1 7M4 4v6h6"/>
+            </svg>
+          </button>
+          <div id="counter" title="播放时间"><span id="now"></span>/<span id="total"></span></div>
+          <div id="scrub">
+            <div id="rail" aria-hidden="true"></div>
+            <input id="seek" type="range" min="0" max="10000" step="1" value="0" aria-label="播放进度">
+          </div>
+          <div id="speed">
+            <button id="rate" aria-controls="speeds" aria-expanded="false">
+              <span id="multiplier"></span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 10 6 6 6-6"/></svg>
+            </button>
+            <div id="speeds" role="group" aria-label="播放倍速" hidden></div>
+          </div>
+        </div>
+        <div id="chapters" class="row">
+          <small class="row"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 4 7 8-7 8-7-8Z M15 4l7 8-7 8"/></svg>关键帧解析</small>
+          <div id="pins" role="group" aria-label="点选关键帧查看解析"></div>
+        </div>
+      </div>
+    </section>
+  </div>
+  <section id="analysis" hidden aria-live="polite" aria-label="解题过程">
+    <div class="row between" id="overview">
+      <span>原题解析</span>
+      <a id="review-link" hidden target="_blank" rel="noopener noreferrer">解析出处 ↗</a>
+    </div>
+    <button id="close" hidden></button>
+    <div id="solution"></div>
+  </section>
+</main>
+<dialog id="originals" aria-labelledby="paper-title">
+  <header class="row between">
+    <h2 id="paper-title">原题与出处</h2>
+    <button id="dismiss" class="dismiss" aria-label="关闭原题"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+  </header>
+  <p id="original"></p>
+  <div id="figures"></div>
+  <a id="link" hidden target="_blank" rel="noopener noreferrer">查看试卷来源 ↗</a>
+</dialog>
+<dialog id="directory" aria-labelledby="directory-title">
+  <header class="row">
+    <h2 id="directory-title">题目目录</h2>
+    <span id="summary" role="status"></span>
+    <button id="dismiss-directory" class="dismiss" aria-label="关闭目录"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+  </header>
+  <input id="query" type="search" aria-label="搜索题名" placeholder="搜索年份、试卷或题名" autocomplete="off" autofocus>
+  <div id="results"></div>
+  <footer class="row between">
+    <form id="locate" class="row">
+      <input id="jump" type="number" min="1" inputmode="numeric" aria-label="题目序号" placeholder="序号" required>
+      <button>前往</button>
+    </form>
+    <div class="row" id="pages">
+      <button id="back" aria-label="上一页"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
+      <span id="range" role="status"></span>
+      <button id="more" aria-label="下一页"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
+    </div>
+  </footer>
+</dialog>
+<script>
+'use strict'
+/* lesson */
+
+const $ = id => document.getElementById(id)
+const number = i => String(i+1).padStart(2,'0')
+
+function button(parent, text, action, index) {
+  const b = document.createElement('button')
+  if (index != null) b.dataset.index = number(index)
+  b.textContent = text
+  b.onclick = action
+  parent.append(b)
+  return b
+}
+
+function mountBook(rows,load) {
+  const directory = $('directory'), results = $('results'), query = $('query')
+  // 搜索和翻页只改变展示的下标。序号、地址和加载都沿用原清单的顺序。
+  const indices = rows.map((_,i) => i), size = 10
+  const failed = rows.filter(row => row.failed).length
+  const first = rows.findIndex(row => !row.failed)
+  const summary = '共 '+rows.length+' 题'+(failed ? ' · '+failed+' 题未生成' : '')
+  let current, player, revision = 0, matches = indices, page = 0
+
+  $('count').textContent = rows.length
+  $('browse').disabled = !rows.length
+  $('jump').max = rows.length
+  results.style.setProperty('--rows',Math.min(size,rows.length))
+
+  function go(i) {
+    directory.close()
+    if (i !== current) location.hash = String(i+1)
+  }
+  function list(n) {
+    page = n
+    const start = n * size
+    results.replaceChildren()
+    for (const i of matches.slice(start,start+size)) {
+      const b = button(results,rows[i].name,() => go(i),i)
+      b.disabled = !!rows[i].failed
+      if (i === current) b.setAttribute('aria-current','true')
+    }
+    if (!matches.length) {
+      const empty = document.createElement('p')
+      empty.textContent = '没有找到相符的题目'
+      results.append(empty)
+    }
+    results.scrollTop = 0
+    $('summary').textContent = matches === indices ? summary : '匹配 '+matches.length+' 题'
+    $('pages').hidden = matches.length <= size
+    $('range').textContent = matches.length ? (page+1)+' / '+Math.ceil(matches.length/size) : ''
+    $('back').disabled = page === 0
+    $('more').disabled = start+size >= matches.length
+  }
+  $('browse').onclick = () => {
+    player?.pause()
+    query.value = $('jump').value = ''
+    matches = indices
+    list(Math.floor(Math.max(0,current)/size))
+    directory.showModal()
+    results.querySelector('[aria-current]')?.scrollIntoView({block:'nearest'})
+  }
+  $('dismiss-directory').onclick = () => directory.close()
+  $('back').onclick = () => list(page-1)
+  $('more').onclick = () => list(page+1)
+  query.oninput = () => {
+    const term = query.value.trim().toLowerCase()
+    matches = term ? indices.filter(i => rows[i].name.toLowerCase().includes(term)) : indices
+    list(0)
+  }
+  $('locate').onsubmit = event => {
+    event.preventDefault()
+    go($('jump').valueAsNumber-1)
+  }
+
+  function neighbor(id,step) {
+    let i = current+step
+    while (rows[i]?.failed) i += step
+    $(id).disabled = !rows[i]
+    $(id).onclick = () => go(i)
+  }
+  function notice(message,retry=false) {
+    $('player').hidden = true
+    $('book').hidden = false
+    $('notice').hidden = false
+    $('message').textContent = message
+    $('retry').hidden = !retry
+  }
+  async function open(i) {
+    const request = ++revision
+    player?.destroy()
+    player = null
+    directory.close()
+    current = i
+    const row = rows[i]
+    $('ordinal').textContent = row ? number(i) : '—'
+    document.title = $('notice-title').textContent = row?.name || '物理互动课'
+    neighbor('prev',-1)
+    neighbor('next',1)
+    if (first < 0) return notice('本题集暂无可播放的题目。')
+    if (row.failed) return notice('本题未生成，请从目录选择其他题目。')
+    notice('正在加载题目…')
+    try {
+      const {lesson,images} = await load(i)
+      if (request !== revision) return
+      $('notice').hidden = true
+      $('book').hidden = rows.length === 1
+      $('player').hidden = false
+      player = mount({...lesson,images,source:lesson.source || row.name})
+      if (directory.open) player.pause()
+    } catch (error) {
+      if (request === revision) notice(error?.message || '加载题目失败。',true)
+    }
+  }
+  function route() {
+    const target = /^#\d+$/.test(location.hash) ? Number(location.hash.slice(1))-1 : -1
+    const i = rows[target] ? target : first
+    if (i !== current) open(i)
+  }
+  $('retry').onclick = () => open(current)
+  window.addEventListener('hashchange',route)
+  route()
+}
+
+function mount(lesson) {
+  const session = new AbortController()
+  try {
+    const pause = initPlayer(lesson,session.signal)
+    return {pause, destroy:() => session.abort()}
+  } catch (error) {
+    session.abort()
+    throw error
+  }
+}
+
+function initPlayer(lesson,signal) {
+  const on = (node,type,handler) => node.addEventListener(type,handler,{signal})
+  const scene = $('scene'), seek = $('seek'), play = $('play'), pins = $('pins'), panel = $('analysis')
+  const observer = new ResizeObserver(layout)
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
+  const params = {part: lesson.initial ?? 1}
+  const controls = new Map()
+  let model, points, focus, frame, state, box, time, painted, last, raf, rate = 1
+
+  signal.addEventListener('abort', () => {
+    pause()
+    observer.disconnect()
+    menu(false)
+    $('originals').close()
+    for (const id of ['speeds','parts','params','pins','rail','solution','base','overlay','figures']) $(id).replaceChildren()
+  })
+  document.title = lesson.source || '物理互动课'
+  $('source').textContent = lesson.source || ''
+  $('paper-title').textContent = lesson.source || '原题与出处'
+  $('stem').textContent = lesson.stem ?? ''
+  $('stem').hidden = !lesson.stem
+  $('original').textContent = lesson.original ?? ''
+  $('link').hidden = !lesson.url
+  if (lesson.url) $('link').href = lesson.url
+  else $('link').removeAttribute('href')
+  on($('paper'),'click', () => {
+    stop()
+    const figures = $('figures')
+    if (!figures.firstChild) {
+      lesson.images?.forEach((src,i) => {
+        const img = document.createElement('img')
+        img.alt = '原题图 '+(i+1)
+        img.src = src
+        figures.append(img)
+      })
+    }
+    $('originals').showModal()
+    $('originals').scrollTop = 0
+  })
+  on($('dismiss'),'click', () => $('originals').close())
+
+  function select(group, index) {
+    Array.from(group.children).forEach((b,i) => b.setAttribute('aria-pressed', i === index))
+  }
+  function menu(open) {
+    $('speeds').hidden = !open
+    $('rate').setAttribute('aria-expanded', open)
+  }
+  function setRate(value) {
+    rate = value
+    $('multiplier').textContent = value + '×'
+    $('rate').setAttribute('aria-label', '播放倍速 ' + value + ' 倍')
+    select($('speeds'), rates.indexOf(value))
+  }
+  const rates = [.25,.5,1,1.5,2]
+  for (const v of rates) button($('speeds'), v+'×', () => {
+    setRate(v)
+    menu(false)
+    $('rate').focus()
+  })
+  setRate(rate)
+  on($('rate'),'click', () => menu($('speeds').hidden))
+  function closeOutside(event) {
+    if (!$('speeds').hidden && !$('speed').contains(event.target)) menu(false)
+  }
+  on(document,'pointerdown',closeOutside)
+  on(document,'focusin',closeOutside)
+
+  if (lesson.parts.length > 1) lesson.parts.forEach(({title},i) => {
+    button($('parts'), title, () => {
+      if (params.part === i+1) return
+      params.part = i+1
+      reset(!reduced)
+    }, i)
+  })
+  for (const [key, field] of Object.entries(lesson.inputs ?? {})) {
+    params[key] = field.initial ?? field.options[0]
+    if (field.options.length < 2 || !lesson.parts.some(p=>p.inputs?.includes(key))) continue
+    const row = document.createElement('div'), group = document.createElement('div')
+    row.className = 'param'
+    row.textContent = field.label
+    group.className = 'choices'
+    group.setAttribute('role','group')
+    group.setAttribute('aria-label',field.label)
+    for (const value of field.options) button(group, (field.format ?? String)(value), () => {
+      if (params[key] === value) return
+      params[key] = value
+      reset(!!raf, focus?.note.label)
+    })
+    row.append(group)
+    $('params').append(row)
+    controls.set(key, row)
+  }
+
+  function layout() {
+    if (signal.aborted) return
+    const w = Math.round(scene.parentElement.getBoundingClientRect().width)
+    if (!w || w === box?.w) return
+    box = stageSize(w)
+    scene.setAttribute('viewBox', `0 0 ${w} ${box.h}`)
+    scene.setAttribute('height', box.h)
+    painted = null
+    paint()
+  }
+  const tickAt = t => Math.round(t / model.end * Number(seek.max))
+  const clock = s => Math.floor(s/60) + ':' + String(s%60).padStart(2,'0')
+  function paint() {
+    if (box && painted !== time) {
+      state = model.at(time)
+      frame = model.draw(state, box)
+      $('base').innerHTML = frame.svg
+      painted = time
+    }
+    if (focus?.note.mark && frame) $('overlay').innerHTML = focus.note.mark(frame, state)
+    else if ($('overlay').firstChild) $('overlay').replaceChildren()
+    seek.value = tickAt(time)
+    $('rail').style.setProperty('--progress', 100*time/model.end+'%')
+    const elapsed = clock(time === model.end ? Math.ceil(model.seconds) : Math.floor(time/model.end*model.seconds))
+    if ($('now').textContent !== elapsed) {
+      $('now').textContent = elapsed
+      seek.setAttribute('aria-valuetext', '播放时间 '+elapsed)
+    }
+    const action = raf ? '暂停' : time === model.end ? '重播' : time ? '继续' : '播放'
+    if (play.title !== action) {
+      play.title = action
+      play.setAttribute('aria-label', action)
+      const mode = raf ? 'pause' : time === model.end ? 'replay' : 'start'
+      for (const id of ['pause','replay','start']) $(id).style.display = mode === id ? '' : 'none'
+    }
+  }
+  function show(event) {
+    focus = event
+    const note = event?.note
+    const steps = note?.steps ?? Physics.solutionFor(lesson.parts[params.part-1],model)
+    panel.hidden = false
+    $('overview').hidden = !!note
+    $('close').hidden = !note
+    $('solution').replaceChildren(...steps.map(step => {
+      const math = Array.isArray(step)
+      const node = document.createElement(math ? 'div' : 'p')
+      if (math) node.innerHTML = step.join('<br>')
+      else node.textContent = step
+      return node
+    }))
+    scene.setAttribute('aria-label', note?.label ?? $('prompt').textContent)
+    select(pins, points.indexOf(event))
+    paint()
+  }
+  function inspect(p) {
+    pause()
+    time = p.time
+    show(p === focus ? null : p)
+    if (!focus) return
+    const {top, height} = panel.getBoundingClientRect()
+    const overflow = top + Math.min(height, 184) - window.innerHeight
+    if (overflow > 0 || top < 0) {
+      window.scrollBy({top: top < 0 ? top-16 : overflow+12, behavior: reduced ? 'instant' : 'smooth'})
+    }
+  }
+  function pause() {
+    cancelAnimationFrame(raf)
+    raf = last = null
+  }
+  function stop() {
+    pause()
+    paint()
+  }
+  function step(now) {
+    if (signal.aborted) return
+    const scale = rate * model.end / (1000 * model.seconds)
+    const next = Math.min(model.end, time + (now - (last ?? now)) * scale)
+    // 把跨过的事件精确画一帧，剩余时间计入下一帧。
+    time = model.events.find(e => e.time > time && e.time <= next)?.time ?? next
+    last = now - (next-time)/scale
+    raf = time < model.end ? requestAnimationFrame(step) : null
+    paint()
+  }
+  function run() {
+    if (time === model.end) time = 0
+    raf = requestAnimationFrame(step)
+    last = null
+    show(null)
+  }
+  function reset(start, selected) {
+    pause()
+    const part = lesson.parts[params.part-1]
+    $('prompt').textContent = part.prompt
+    $('demo').textContent = part.demo ?? ''
+    $('close').textContent = '← 返回原题解析'
+    $('review-link').hidden = !part.review.url
+    if (part.review.url) $('review-link').href = part.review.url
+    else $('review-link').removeAttribute('href')
+    select($('parts'), params.part-1)
+    controls.forEach((row,key) => {
+      row.hidden = !(part.inputs ?? []).includes(key)
+      select(row.lastElementChild, lesson.inputs[key].options.indexOf(params[key]))
+    })
+    model = lesson.solve({...params})
+    model.seconds ??= 8
+    $('total').textContent = clock(Math.ceil(model.seconds))
+    points = model.events.filter(e => e.note)
+    pins.replaceChildren()
+    $('rail').replaceChildren()
+    points.forEach((p,i) => {
+      const pin = button(pins, p.note.label, () => inspect(p), i)
+      if (p.note.when) {
+        pin.dataset.when = p.note.when
+        pin.setAttribute('aria-label', p.note.when + '，' + p.note.label)
+      }
+      pin.setAttribute('aria-controls', 'analysis')
+      const mark = document.createElement('i')
+      mark.style.left = 100*p.time/model.end + '%'
+      $('rail').append(mark)
+    })
+    focus = points.find(p => p.note.label === selected)
+    time = focus?.time ?? 0
+    painted = null
+    if (start && !focus) run()
+    else show(focus)
+  }
+  on(play,'click', () => raf ? stop() : run())
+  on(seek,'input', () => {
+    pause()
+    const tick = Number(seek.value)
+    time = model.events.find(e => tickAt(e.time) === tick)?.time ?? model.end * tick / Number(seek.max)
+    if (focus) show(null)
+    else paint()
+  })
+  // 轻点时间轴上的事件才展开解析，拖动松手时只定位。
+  let downX
+  on(seek,'pointerdown', event => { downX = event.clientX })
+  on(seek,'click', event => {
+    if (downX == null || Math.abs(event.clientX - downX) > 4) return
+    const {left, width} = $('rail').getBoundingClientRect()
+    const distance = p => Math.abs(left + width * p.time / model.end - event.clientX)
+    const hit = points.reduce((a,b) => distance(a) < distance(b) ? a : b)
+    if (distance(hit) <= 7) inspect(hit)
+  })
+  on($('close'),'click', () => {
+    pins.children[points.indexOf(focus)]?.focus({preventScroll:true})
+    show(null)
+  })
+  on(document,'keydown', event => {
+    if (event.key !== 'Escape' || document.querySelector('dialog[open]')) return
+    if (!$('speeds').hidden) { menu(false); $('rate').focus() }
+    else if (focus) $('close').click()
+  })
+  reset(!reduced)
+  layout()
+  observer.observe(scene.parentElement)
+  return stop
+}
+mountBook(catalog,loadQuestion)
+</script>
+</html>

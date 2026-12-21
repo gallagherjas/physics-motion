@@ -1,0 +1,10 @@
+{
+  "name": "physics-motion",
+  "type": "module",
+  "exports": "./assets/index.js",
+  "sideEffects": false,
+  "private": true,
+  "dependencies": {
+    "esbuild": "0.25.12"
+  }
+}
